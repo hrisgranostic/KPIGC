@@ -135,11 +135,12 @@
           </p>
           <form id="loginForm" class="space-y-4 text-left">
             <input
-              type="email"
-              id="email"
+              type="text"
+              id="nik"
               required
-              placeholder="Email Kerja"
+              placeholder="NIK"
               autocomplete="off"
+              inputmode="numeric"
               class="w-full p-3 border rounded-lg bg-gray-50 focus:bg-white transition"
             />
             <input
@@ -157,6 +158,9 @@
             >
               Masuk Sistem
             </button>
+            <p class="text-center text-xs text-gray-400 pt-1">
+              Lupa password? Hubungi Admin KPI (ext. 301)
+            </p>
           </form>
         </div>
 
@@ -256,7 +260,7 @@
           </button>
         </div>
         <button
-          onclick="window.location.reload()"
+          onclick="logoutUser()"
           type="button"
           class="mt-auto bg-red-600/20 text-red-400 p-2 rounded-lg text-sm font-bold hover:bg-red-600/40 transition"
         >
@@ -288,7 +292,7 @@
             <select
               id="tahunFilter"
               class="p-2 border rounded-lg text-sm font-bold bg-gray-50 outline-none"
-              onchange="loadData()"
+              onchange="_refreshSemesterFilterOptions_(); loadData();"
             ></select>
             <select
               id="semesterFilter"
@@ -402,6 +406,61 @@
               untuk revisi.
             </div>
 
+            <div
+              id="konfirmasiAlert"
+              class="hidden no-print bg-amber-50 text-amber-800 text-xs p-3 rounded-lg border border-amber-200 font-semibold"
+            >
+              📝 Menunggu Anda meninjau &amp; mengonfirmasi penilaian ini. Silakan
+              periksa rincian skor di bawah, lalu centang kotak persetujuan di
+              bawah kalau sudah sesuai, atau klik <b>"Ajukan Keberatan"</b>
+              kalau menurut Anda ada yang perlu ditinjau ulang.
+            </div>
+
+            <!-- Kotak konfirmasi persetujuan staf (bug #4 dilaporkan Doel):
+                 dulu cuma tombol "Setuju", sekarang benar-benar checkbox
+                 dengan kalimat konfirmasi eksplisit. Begitu dicentang, aksi
+                 'konfirmasi_staf' langsung dikirim -- ini yang mengisi kolom
+                 ttd "Yang Bersangkutan" yang tadinya kosong. -->
+            <div
+              id="checkboxKonfirmasiWrap"
+              class="hidden no-print bg-emerald-50 border border-emerald-300 rounded-lg p-3 flex items-start gap-3"
+            >
+              <input
+                type="checkbox"
+                id="chkKonfirmasiStaf"
+                class="w-5 h-5 mt-0.5 accent-emerald-600 cursor-pointer flex-shrink-0"
+              />
+              <label
+                for="chkKonfirmasiStaf"
+                class="text-xs font-bold text-emerald-800 cursor-pointer select-none leading-relaxed"
+              >
+                Ya, Saya <span id="namaKonfirmasiStaf">...</span>, menyetujui
+                penilaian ini.
+              </label>
+            </div>
+
+            <div
+              id="eskalasiAlert"
+              class="hidden no-print bg-orange-50 text-orange-800 text-xs p-3 rounded-lg border border-orange-200 font-semibold"
+            >
+              ⚠️ Staf yang dinilai mengajukan <b>keberatan</b> atas penilaian
+              ini. Dokumen sedang menunggu keputusan penengah -- lihat alasan
+              keberatan di Audit Trail di bawah sebelum memutuskan.
+            </div>
+
+            <!-- (CL7, bug #3 dilaporkan Doel): tombol "Ajukan Keberatan" dibatasi
+                 maksimal 2x per dokumen supaya tidak looping selamanya. Pesan ini
+                 muncul menggantikan tombol begitu jatah 2x sudah habis. -->
+            <div
+              id="keberatanLimitAlert"
+              class="hidden no-print bg-slate-100 text-slate-700 text-xs p-3 rounded-lg border border-slate-300 font-semibold"
+            >
+              ℹ️ Anda sudah mengajukan keberatan sebanyak 2 kali untuk penilaian
+              ini. Silakan centang kotak persetujuan di bawah untuk melanjutkan --
+              keputusan berikutnya bersifat <b>final</b> di tangan HRGA & IT
+              Manager / Manager terkait.
+            </div>
+
             <!-- SECTION A: HARD SKILL -->
             <div class="space-y-2">
               <h3
@@ -437,7 +496,7 @@
                         Bobot
                       </th>
                       <th class="p-2 border border-gray-300 w-20 text-center">
-                        Skor (0-5)
+                        Skor (1-5)
                       </th>
                       <th class="p-2 border border-gray-300 min-w-[150px]">
                         Catatan Realisasi
@@ -504,7 +563,7 @@
                         Bobot
                       </th>
                       <th class="p-2 border border-gray-300 w-20 text-center">
-                        Skor (0-5)
+                        Skor (1-5)
                       </th>
                       <th class="p-2 border border-gray-300 min-w-[150px]">
                         Catatan Perilaku
@@ -642,9 +701,10 @@
                 <p class="font-semibold text-gray-500 mb-1">
                   Yang Bersangkutan
                 </p>
-                <img id="qrStaff" src="" class="w-14 h-14 border p-1 my-1" />
+                <img id="qrStaff" src="" class="w-14 h-14 border p-1 my-1 opacity-0 transition-opacity duration-300" />
                 <p class="font-bold underline mt-2" id="ttdStaff">...</p>
                 <p class="text-[9px] text-gray-500">Karyawan</p>
+                <p class="text-[8px] text-gray-400 italic" id="ttdStafKeterangan"></p>
               </div>
               <div class="w-1/5 flex flex-col items-center px-1">
                 <p class="font-semibold text-gray-500 mb-1">Dinilai Oleh</p>
@@ -658,7 +718,7 @@
                   Atasan Langsung
                 </p>
               </div>
-              <div class="w-1/5 flex flex-col items-center px-1">
+              <div class="w-1/5 flex flex-col items-center px-1" id="kolomVerif1">
                 <p class="font-semibold text-gray-500 mb-1">
                   Diverifikasi Oleh
                 </p>
@@ -672,7 +732,7 @@
                   Manager Terkait
                 </p>
               </div>
-              <div class="w-1/5 flex flex-col items-center px-1">
+              <div class="w-1/5 flex flex-col items-center px-1" id="kolomVerif2">
                 <p class="font-semibold text-gray-500 mb-1">
                   Diverifikasi Oleh
                 </p>
@@ -759,6 +819,29 @@
                     class="hidden bg-blue-600 text-white px-4 py-2 rounded font-bold text-xs hover:bg-blue-700 transition shadow-sm"
                   >
                     📤 Ajukan
+                  </button>
+                  <button
+                    id="btnKeberatanStaf"
+                    onclick="kirimAksi('keberatan_staf')"
+                    class="hidden bg-orange-100 border border-orange-300 text-orange-700 px-4 py-2 rounded font-bold text-xs hover:bg-orange-200 transition shadow-sm"
+                    title="Ajukan keberatan -- akan diteruskan ke penengah untuk diputuskan (wajib isi alasan)"
+                  >
+                    ⚠️ Ajukan Keberatan
+                  </button>
+                  <button
+                    id="btnKeputusanLanjut"
+                    onclick="kirimAksi('keputusan_hr_lanjut')"
+                    class="hidden bg-teal-600 text-white px-4 py-2 rounded font-bold text-xs hover:bg-teal-700 transition shadow-sm"
+                  >
+                    ⚖️ Putuskan &amp; Lanjutkan
+                  </button>
+                  <button
+                    id="btnKeputusanKembali"
+                    onclick="kirimAksi('keputusan_hr_kembali')"
+                    class="hidden bg-rose-100 border border-rose-300 text-rose-700 px-4 py-2 rounded font-bold text-xs hover:bg-rose-200 transition shadow-sm"
+                    title="Kembalikan ke atasan penilai untuk direvisi (wajib isi alasan)"
+                  >
+                    ↩️ Kembalikan ke Atasan
                   </button>
                   <button
                     id="btnVerifikasi1"
@@ -1101,6 +1184,10 @@
       // ============================================================
       // GANTI URL di bawah dengan Web app URL hasil deploy Code.gs baru.
       // ============================================================
+      // CL7: disamakan dengan alamat resmi tercatat di PORTAL-KPI/webApps_link.txt.
+      // PENTING: kalau Doel redeploy Code_CL7.gs sebagai VERSI BARU dari deployment
+      // yang SAMA (Deploy > Manage deployments > Edit > New version), URL ini tidak
+      // berubah. Kalau membuat DEPLOYMENT BARU, URL exec baru harus ditempel di sini.
       const API_URL =
         "https://script.google.com/macros/s/AKfycbyZcQNZAjRsgKTVbh4rmgMIUXWMzVboueEOZOdnJaLaniiGkUsEEc-1jpRzhHPP8G2Lqg/exec";
 
@@ -1117,7 +1204,9 @@
       let chainAtasan = null,
         chainVerif1 = null,
         chainVerif2 = null,
-        chainSahkan = null;
+        chainSahkan = null,
+        chainVerif1Dilewati = false,
+        chainVerif2Dilewati = false; // CL7 bug #5: staf level Direksi -- Verif1 & Verif2 sama-sama tidak ada
       let lastCalc = {
         sumHard: 0,
         propHard: 0,
@@ -1134,6 +1223,115 @@
         softOK: true,
         ok: true,
       };
+
+      // ==================== PERSISTENSI SESI (bug #6 dilaporkan Doel) ====================
+      // Dulu authToken/currentUser cuma variabel JS di memori -- begitu halaman
+      // di-refresh, keduanya hilang total dan pengguna terpaksa login ulang
+      // (bahkan kalau sedang di tengah-tengah menilai). Sekarang token+profil
+      // disimpan di localStorage (bertahan lewat refresh/tutup-buka tab) dan
+      // dicoba dipulihkan begitu halaman dibuka -- token tetap divalidasi ulang
+      // ke server (bukan cuma dipercaya mentah dari localStorage), jadi kalau
+      // sesi sudah kedaluwarsa di server (CacheService, maks 6 jam), pengguna
+      // tetap diarahkan ke layar login seperti biasa.
+      var KPI_LS_TOKEN = "kpiPortalAuthToken";
+      var KPI_LS_USER = "kpiPortalCurrentUser";
+
+      function _simpanSesiKeStorage() {
+        try {
+          localStorage.setItem(KPI_LS_TOKEN, authToken || "");
+          localStorage.setItem(KPI_LS_USER, JSON.stringify(currentUser || null));
+        } catch (e) {
+          // localStorage tidak tersedia (mis. mode private ketat) -- diamkan,
+          // aplikasi tetap jalan seperti sebelumnya (cuma tanpa persist).
+        }
+      }
+
+      function _hapusSesiTersimpan() {
+        try {
+          localStorage.removeItem(KPI_LS_TOKEN);
+          localStorage.removeItem(KPI_LS_USER);
+        } catch (e) {}
+      }
+
+      // Dipanggil sekali di window.onload. Kalau ada token+user tersimpan,
+      // validasi ke server (panggilan ringan getKaryawan). Kalau server bilang
+      // token masih hidup, pulihkan authToken/currentUser & masuk langsung ke
+      // halaman utama TANPA layar login. Kalau tidak ada / tidak valid, bersihkan
+      // storage dan biarkan alur login normal berjalan.
+      async function cobaPulihkanSesi() {
+        var savedToken = "";
+        var savedUserRaw = "";
+        try {
+          savedToken = localStorage.getItem(KPI_LS_TOKEN) || "";
+          savedUserRaw = localStorage.getItem(KPI_LS_USER) || "";
+        } catch (e) {
+          return false;
+        }
+        if (!savedToken || !savedUserRaw) return false;
+
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "getKaryawan", token: savedToken }),
+          });
+          const j = await res.json();
+          if (!j || !j.ok) {
+            _hapusSesiTersimpan();
+            return false;
+          }
+          authToken = savedToken;
+          currentUser = JSON.parse(savedUserRaw);
+          MOCK_KARYAWAN = j.data || [];
+          return true;
+        } catch (e) {
+          // Gagal hubungi server (mis. offline sesaat) -- jangan hapus storage,
+          // biar dicoba lagi lain kali; untuk sekarang jatuh ke layar login.
+          return false;
+        }
+      }
+
+      // Bagian tampilan setelah berhasil login/pulih sesi (dulu inline di dalam
+      // handler submit form login -- dipisah jadi fungsi supaya bisa dipakai
+      // ulang oleh alur pulih-sesi-otomatis di window.onload).
+      async function tampilkanAplikasiUtama(opts) {
+        opts = opts || {};
+        if (_loginSlideTimer) clearInterval(_loginSlideTimer);
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("mainView").classList.remove("hidden");
+        document.getElementById("loggedUserName").innerText = currentUser.nama;
+        document.getElementById("userRoleBadge").innerText = currentUser.jabatan;
+        populateTahunSemester();
+        populateStafDropdown();
+        applyNavVisibility();
+        if (currentUser.mustChange) {
+          openGantiPassword(true);
+        } else if (!opts.silent) {
+          tampilkanSapaanLogin();
+        }
+        cekKonfirmasiPending();
+      }
+
+      async function logoutUser() {
+        // Beri tahu server supaya token langsung dicabut (bukan menunggu
+        // kedaluwarsa otomatis 6 jam) -- dibungkus try/catch & TANPA lewat
+        // apiCall/_post biasa supaya kalaupun token kebetulan sudah tidak
+        // valid, tidak memicu alert "Sesi berakhir" yang membingungkan saat
+        // pengguna memang SEDANG SENGAJA logout.
+        try {
+          if (authToken) {
+            await fetch(API_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "logout", token: authToken }),
+            });
+          }
+        } catch (e) {
+          // abaikan -- yang penting sesi lokal tetap dibersihkan
+        }
+        _hapusSesiTersimpan();
+        window.location.reload();
+      }
 
       async function apiCall(action, extra) {
         return await _post(Object.assign({ action: action, token: authToken }, extra || {}));
@@ -1172,8 +1370,18 @@
         MOCK_STRUKTUR = (rS && rS.data) || [];
       }
 
-      window.onload = function () {
+      window.onload = async function () {
         document.getElementById("btnLogin").innerText = "Masuk Sistem";
+        try {
+          const pulih = await cobaPulihkanSesi();
+          if (pulih) {
+            await loadMasterData();
+            await tampilkanAplikasiUtama({ silent: true });
+            return; // berhasil pulih -- tidak perlu tampilkan layar login sama sekali
+          }
+        } catch (e) {
+          // gagal pulih sesi -- lanjut ke layar login normal seperti biasa
+        }
         initLoginCarousel();
       };
 
@@ -1382,6 +1590,8 @@
       // Menyusun rantai persetujuan (atasan/verif1/verif2/sahkan) untuk satu staf.
       // HARUS identik dengan resolveChain_ di Code.gs supaya tombol yang tampil
       // di layar selalu konsisten dengan apa yang diizinkan server.
+      // HARUS identik dengan resolveChain_ di Code.gs (lihat komentar di sana
+      // untuk penjelasan 4 skenario dobel-ttd yang ditangani di sini).
       function resolveChainClient(stafEmail) {
         const emailLower = String(stafEmail || "").trim().toLowerCase();
         const staf = MOCK_KARYAWAN.find(
@@ -1408,52 +1618,103 @@
           (k) => (k.jabatan || "").toLowerCase().trim() === "hrga & it manager"
         ) || { nama: "-", jabatan: "HRGA & IT Manager", email: "" };
 
+        // Level staf/SPV disahkan oleh DIREKTUR (bukan Direktur Utama). Kalau
+        // posisi "Direktur" belum ada di Master_User, jatuh kembali ke
+        // Direktur Utama supaya rantai tidak nihil. HARUS sama persis dengan
+        // direkturUntukStaf di resolveChain_ (Code.gs).
+        const direkturUntukStaf = direktur.email ? direktur : dirUtama;
+
+        function samaOrang(a, b) {
+          return !!(a && b && a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase());
+        }
+
         const role = (staf.role || "").toLowerCase().trim();
         let verif1 = { nama: "-", jabatan: "-", email: "" };
         let verif2 = hr;
         let sahkan = dirUtama;
+        let verif1Dilewati = false;
+        const atasanIsDirektur = samaOrang(atasan, direktur);
+        const atasanIsHr = samaOrang(atasan, hr);
 
         if (role === "manager") {
-          verif1 = direktur;
-          sahkan = dirUtama;
-          if (hr.email && staf.email && hr.email.toLowerCase() === staf.email.toLowerCase()) {
-            verif2 = direktur; // HR Manager tidak verifikasi dirinya sendiri
-          }
-        } else if (role === "supervisor") {
-          verif1 = atasan;
-        } else if (role === "staff") {
-          const atasanRole = (atasan.role || "").toLowerCase().trim();
-          if (atasanRole === "manager" || atasanRole === "direksi") {
-            verif1 = atasan;
+          if (atasanIsDirektur) {
+            // Skenario 3 & 4: manager (termasuk HR Manager sendiri) dinilai
+            // Direktur -> Verif1 dilewati, Verif2 & Sahkan naik ke Direktur Utama.
+            verif1 = { nama: "-", jabatan: "-", email: "" };
+            verif1Dilewati = true;
+            verif2 = dirUtama;
+            sahkan = dirUtama;
           } else {
-            const spvLink = MOCK_STRUKTUR.find(
-              (s) => (s.email_staf_dinilai || "").trim().toLowerCase() === atasanEmail
-            );
-            if (spvLink) {
-              verif1 =
-                MOCK_KARYAWAN.find(
-                  (k) =>
-                    (k.email || "").trim().toLowerCase() ===
-                    (spvLink.email_penilai || "").trim().toLowerCase()
-                ) || verif1;
+            verif1 = direktur;
+            verif2 = hr;
+            sahkan = dirUtama;
+            if (hr.email && staf.email && hr.email.toLowerCase() === staf.email.toLowerCase()) {
+              verif2 = direktur;
             }
           }
+        } else if (role === "supervisor" || role === "staff") {
+          let verif1Calon = { nama: "-", jabatan: "-", email: "" };
+          if (role === "supervisor") {
+            verif1Calon = atasan;
+          } else {
+            const atasanRole = (atasan.role || "").toLowerCase().trim();
+            if (atasanRole === "manager" || atasanRole === "direksi") {
+              verif1Calon = atasan;
+            } else {
+              const spvLink = MOCK_STRUKTUR.find(
+                (s) => (s.email_staf_dinilai || "").trim().toLowerCase() === atasanEmail
+              );
+              if (spvLink) {
+                verif1Calon =
+                  MOCK_KARYAWAN.find(
+                    (k) =>
+                      (k.email || "").trim().toLowerCase() ===
+                      (spvLink.email_penilai || "").trim().toLowerCase()
+                  ) || verif1Calon;
+              }
+            }
+          }
+
+          if (samaOrang(verif1Calon, atasan)) {
+            // Skenario 1 & 2: calon Verif1 = Atasan (staf/SPV yang atasan
+            // langsungnya seorang Manager) -> Verif1 dilewati.
+            verif1 = { nama: "-", jabatan: "-", email: "" };
+            verif1Dilewati = true;
+            if (atasanIsHr) {
+              // Skenario 2: atasannya persis HRGA & IT Manager -> Verif2 & Sahkan naik ke Direktur.
+              verif2 = direkturUntukStaf;
+              sahkan = direkturUntukStaf;
+            } else {
+              // Skenario 1: atasannya manager biasa -> lanjut normal.
+              // Tetap level staf -> disahkan Direktur (bukan Direktur Utama).
+              verif2 = hr;
+              sahkan = direkturUntukStaf;
+            }
+          } else {
+            // Jalur normal -- tetap level staf -> disahkan Direktur.
+            verif1 = verif1Calon;
+            verif2 = hr;
+            sahkan = direkturUntukStaf;
+          }
         } else {
+          // Skenario 5 (CL7, bug #5): role Direksi dinilai (mis. Direktur dinilai
+          // Direktur Utama). TIDAK ADA Verif1 maupun Verif2 di jenjang ini --
+          // verif1Dilewati WAJIB true di sini juga (dulu tidak diset -> tombol
+          // "Verif HR"/"Sahkan" tidak pernah muncul karena refreshActionButtons
+          // menunggu status yang tidak akan pernah tercapai). Harus identik
+          // dengan resolveChain_ di Code.gs.
           verif1 = { nama: "-", jabatan: "-", email: "" };
           verif2 = { nama: "-", jabatan: "-", email: "" };
+          verif1Dilewati = true;
           sahkan = dirUtama;
         }
 
-        // ATURAN: Verif1 tidak boleh sama dengan Verif2 -> lempar ke Direktur
-        if (
-          verif1.email &&
-          verif2.email &&
-          verif1.email.toLowerCase() === verif2.email.toLowerCase()
-        ) {
+        // Pengaman terakhir (jaring pengaman tambahan)
+        if (verif1.email && verif2.email && verif1.email.toLowerCase() === verif2.email.toLowerCase()) {
           verif2 = direktur;
         }
 
-        return { staf: staf, atasan: atasan, verif1: verif1, verif2: verif2, sahkan: sahkan };
+        return { staf: staf, atasan: atasan, verif1: verif1, verif2: verif2, sahkan: sahkan, verif1Dilewati: verif1Dilewati };
       }
 
       document
@@ -1461,9 +1722,9 @@
         .addEventListener("submit", async (e) => {
           e.preventDefault();
           const btn = document.getElementById("btnLogin");
-          const em = document.getElementById("email").value.trim();
+          const nik = document.getElementById("nik").value.trim();
           const pw = document.getElementById("pass").value.trim();
-          if (!em || !pw) return;
+          if (!nik || !pw) return;
 
           btn.disabled = true;
           const prevText = btn.innerText;
@@ -1471,31 +1732,18 @@
           try {
             const j = await apiPost({
               action: "checkLogin",
-              email: em,
+              nik: nik,
               password: pw,
             });
             if (j.ok && j.user) {
               authToken = j.token;
               currentUser = j.user;
+              _simpanSesiKeStorage();
               btn.innerText = "Memuat data...";
               await loadMasterData();
-              if (_loginSlideTimer) clearInterval(_loginSlideTimer);
-              document.getElementById("loginView").classList.add("hidden");
-              document.getElementById("mainView").classList.remove("hidden");
-              document.getElementById("loggedUserName").innerText =
-                currentUser.nama;
-              document.getElementById("userRoleBadge").innerText =
-                currentUser.jabatan;
-              populateTahunSemester();
-              populateStafDropdown();
-              applyNavVisibility();
-              if (currentUser.mustChange) {
-                openGantiPassword(true);
-              } else {
-                tampilkanSapaanLogin();
-              }
+              await tampilkanAplikasiUtama();
             } else {
-              alert(j.error || "Email atau Password salah!");
+              alert(j.error || "NIK atau Password salah!");
             }
           } catch (err) {
             alert("Gagal menghubungi server: " + err.message);
@@ -1510,6 +1758,47 @@
         const accLevel = getAccessLevel(currentUser);
         const boleh = accLevel === "SUPER_ADMIN" || accLevel === "ARCHIVE_ADMIN";
         document.getElementById("btn-arsip").classList.toggle("hidden", !boleh);
+      }
+
+      // Begitu login, cek apakah staf ini punya penilaian yang MENUNGGU
+      // KONFIRMASI dirinya (di periode berapa pun) -- kalau ada, langsung
+      // arahkan ke Lembar Penilaian miliknya sendiri supaya tidak perlu
+      // dicari manual lewat dropdown.
+      async function cekKonfirmasiPending() {
+        try {
+          const j = await apiCall("getHasil", {});
+          const rows = (j && j.data) || [];
+          const myNik = String(currentUser.nik || "").trim();
+          const pending = rows.find(
+            (r) => (r.nikStaf || "") === myNik && r.status === "MENUNGGU_KONFIRMASI_STAF"
+          );
+          if (!pending || !myNik) return;
+
+          const m = String(pending.periode || "").match(/Semester\s+(\d+)\s+(\d+)/i);
+          if (m) {
+            const semSel = document.getElementById("semesterFilter");
+            const thSel = document.getElementById("tahunFilter");
+            if (thSel && Array.from(thSel.options).some((o) => o.value === m[2])) {
+              thSel.value = m[2];
+            }
+            _refreshSemesterFilterOptions_(); // opsi semester tergantung tahun yang baru dipilih
+            if (semSel && Array.from(semSel.options).some((o) => o.value === m[1])) {
+              semSel.value = m[1];
+            }
+          }
+          switchMenu("penilaian");
+          const stafSel = document.getElementById("stafSelector");
+          if (stafSel) stafSel.value = myNik;
+          renderKPI();
+          setTimeout(() => {
+            alert(
+              "📝 Ada penilaian KPI Anda yang menunggu ditinjau & dikonfirmasi.\n\n" +
+              "Silakan periksa rincian skor di bawah, lalu klik \"Setuju\" atau \"Ajukan Keberatan\"."
+            );
+          }, 300);
+        } catch (e) {
+          // Diam-diam saja kalau gagal cek -- tidak boleh menghalangi proses login normal.
+        }
       }
 
       /* ==================== POP-UP SAPAAN + MOTIVASI SAAT LOGIN ====================
@@ -1595,12 +1884,76 @@
         }, 5000);
       }
 
+      // (CL7, bug #4 dilaporkan Doel) Menentukan periode TERAKHIR yang sudah
+      // "dilalui" berdasarkan tanggal perangkat -- Semester I = Jan-Jun,
+      // Semester II = Jul-Des. Dipakai untuk MEMBATASI dropdown Tahun/Semester
+      // di halaman utama (Lembar Penilaian) supaya tidak bisa memilih periode
+      // yang belum terjadi, tapi tetap bisa memilih periode masa lalu.
+      function _periodeMaksimalSaatIni_() {
+        const now = new Date();
+        return { tahun: now.getFullYear(), semester: now.getMonth() <= 5 ? 1 : 2 };
+      }
+      // (Poin #6, permintaan Doel 26 Jul 2026) SUPER_ADMIN (Direksi/HRGA & IT
+      // Manager via Role Sistem) MENGECUALIKAN diri dari batasan "belum
+      // dilalui" -- mereka tetap bisa membuka tahun/semester apa pun di
+      // Lembar Penilaian (mis. untuk menyiapkan/mengecek struktur penilaian
+      // periode mendatang lebih awal). User biasa & Admin Arsip tetap dibatasi.
+      function _periodeBolehDipilih_(tahun, semester) {
+        if (getAccessLevel(currentUser) === "SUPER_ADMIN") return true;
+        const maks = _periodeMaksimalSaatIni_();
+        tahun = Number(tahun);
+        semester = Number(semester);
+        if (tahun < maks.tahun) return true;
+        if (tahun > maks.tahun) return false;
+        return semester <= maks.semester;
+      }
+
+      // Membangun ulang opsi Semester I/II pada #semesterFilter sesuai Tahun yang
+      // sedang dipilih di #tahunFilter -- kalau tahun yang dipilih adalah tahun
+      // berjalan, Semester yang belum dilalui disembunyikan dari pilihan.
+      function _refreshSemesterFilterOptions_() {
+        const thSel = document.getElementById("tahunFilter");
+        const smSel = document.getElementById("semesterFilter");
+        if (!thSel || !smSel) return;
+        const th = Number(thSel.value) || new Date().getFullYear();
+        const nilaiSebelumnya = smSel.value;
+        smSel.innerHTML = "";
+        [1, 2].forEach((s) => {
+          if (!_periodeBolehDipilih_(th, s)) return;
+          const opt = document.createElement("option");
+          opt.value = String(s);
+          opt.innerText = "Semester " + (s === 1 ? "I" : "II");
+          smSel.appendChild(opt);
+        });
+        if (Array.from(smSel.options).some((o) => o.value === nilaiSebelumnya)) {
+          smSel.value = nilaiSebelumnya;
+        } else if (smSel.options.length) {
+          smSel.value = smSel.options[smSel.options.length - 1].value;
+        }
+      }
+
       // Dropdown Tahun (sampai 2100) + Semester I/II, menggantikan dropdown
       // Periode lama yang cuma berisi 2 opsi tetap (Semester 1/2 2026).
+      // (CL7) #tahunFilter (halaman utama Lembar Penilaian) SEKARANG dibatasi
+      // sampai tahun berjalan saja (tidak bisa memilih tahun yang belum
+      // dilalui) -- selects lain (arsip/grafik/rekap) TETAP sampai 2100 karena
+      // itu untuk MELIHAT riwayat/rekap, bukan membuat penilaian baru.
       function populateTahunSemester() {
         const tahunSekarang = new Date().getFullYear();
+        const isSuperAdmin = getAccessLevel(currentUser) === "SUPER_ADMIN";
+        const tahunFilterEl = document.getElementById("tahunFilter");
+        if (tahunFilterEl) {
+          tahunFilterEl.innerHTML = "";
+          const batasAtas = isSuperAdmin ? 2100 : tahunSekarang;
+          for (let y = tahunSekarang - 2; y <= batasAtas; y++) {
+            const opt = document.createElement("option");
+            opt.value = String(y);
+            opt.innerText = String(y);
+            if (y === tahunSekarang) opt.selected = true;
+            tahunFilterEl.appendChild(opt);
+          }
+        }
         [
-          document.getElementById("tahunFilter"),
           document.getElementById("arsipTahun"),
           document.getElementById("grafikTimTahun"),
           document.getElementById("rekapTahun"),
@@ -1615,6 +1968,7 @@
             sel.appendChild(opt);
           }
         });
+        _refreshSemesterFilterOptions_();
       }
 
       // Format periode TETAP "Semester X YYYY" (kompatibel dengan data lama).
@@ -1694,6 +2048,12 @@
         chainVerif1 = verif1Obj;
         chainVerif2 = verif2Obj;
         chainSahkan = sahkanObj;
+        chainVerif1Dilewati = !!chain.verif1Dilewati;
+        // (CL7, bug #5) chain.verif1Dilewati=true dari resolveChainClient bisa
+        // berarti "hanya Verif1 kosong" (skenario 1-4) ATAU "Verif1 & Verif2
+        // sama-sama kosong" (skenario 5, staf level Direksi). Verif2 dianggap
+        // benar-benar ada kalau objeknya punya email.
+        chainVerif2Dilewati = chainVerif1Dilewati && !verif2Obj.email;
 
         document.getElementById("ttdAtasan").innerText = atasanObj.nama;
         document.getElementById("ttdAtasanJabatan").innerText = atasanObj.jabatan;
@@ -1703,6 +2063,11 @@
         document.getElementById("ttdVerif2Jabatan").innerText = verif2Obj.jabatan;
         document.getElementById("ttdDisahkanNama").innerText = sahkanObj.nama;
         document.getElementById("ttdDisahkanJabatan").innerText = sahkanObj.jabatan;
+        // Kolom "Diverifikasi Oleh" (Verif1/Verif2) disembunyikan di layar &
+        // cetakan kalau tahap itu dilewati (tidak ada orangnya di rantai ini).
+        document.getElementById("kolomVerif1").classList.toggle("hidden", chainVerif1Dilewati);
+        const kolomVerif2El = document.getElementById("kolomVerif2");
+        if (kolomVerif2El) kolomVerif2El.classList.toggle("hidden", chainVerif2Dilewati);
 
         const myNik = String(currentUser.nik || "").trim();
         const isSelf = String(staf.nik || "").trim() === myNik;
@@ -1835,6 +2200,11 @@
       const AKSI_LABEL = {
         simpan: "menyimpan draf nilai",
         ajukan: "mengajukan penilaian",
+        konfirmasi_staf: "menyetujui penilaian (Yang Bersangkutan)",
+        keberatan_staf: "mengajukan keberatan (Yang Bersangkutan)",
+        keputusan_hr_lanjut: "memutuskan melanjutkan penilaian (penengah)",
+        keputusan_hr_kembali: "mengembalikan ke atasan penilai (keputusan penengah)",
+        lewati_verif1: "tahap Verifikasi 1 dilewati otomatis",
         verifikasi1: "memverifikasi (tahap 1)",
         kembalikan1: "mengembalikan ke atasan penilai",
         verifikasi2: "memverifikasi HR (tahap 2)",
@@ -2109,33 +2479,48 @@
         return m;
       }
 
+      // Label keterangan status staf ("Yang Bersangkutan") -- ditampilkan kecil
+      // di bawah nama, supaya jelas apa yang sudah/belum dilakukan staf.
+      const STATUS_KETERANGAN_STAF = {
+        DRAFT: "",
+        DIBUKA_REVISI: "",
+        MENUNGGU_KONFIRMASI_STAF: "(Menunggu Konfirmasi)",
+        ESKALASI_HR: "(Mengajukan Keberatan)",
+        PENILAIAN_SELESAI: "(Telah Menyetujui)",
+        TERVERIFIKASI_ATASAN: "(Telah Menyetujui)",
+        TERVERIFIKASI_HR: "(Telah Menyetujui)",
+        DISAHKAN_DIREKSI: "(Telah Menyetujui)",
+      };
+
       function refreshQRCodes() {
-        const stat = currentDocumentStatus;
-        const els = ["qrAtasan", "qrVerif1", "qrVerif2", "qrDireksi"];
+        const stat = currentDocumentStatus || "DRAFT";
+        const els = ["qrStaff", "qrAtasan", "qrVerif1", "qrVerif2", "qrDireksi"];
         els.forEach((id) => {
           document.getElementById(id).classList.add("opacity-0");
         });
+        document.getElementById("ttdStafKeterangan").innerText =
+          STATUS_KETERANGAN_STAF[stat] || "";
 
-        if (stat === "DRAFT") return;
+        if (stat === "DRAFT" || stat === "DIBUKA_REVISI") return;
 
-        if (
-          stat.includes("PENILAIAN_SELESAI") ||
-          stat.includes("TERVERIFIKASI") ||
-          stat.includes("DISAHKAN")
-        )
-          document.getElementById("qrAtasan").classList.remove("opacity-0");
-        
-        if (
-          stat.includes("TERVERIFIKASI_ATASAN") ||
-          stat.includes("TERVERIFIKASI_MANAGER") ||
-          stat.includes("TERVERIFIKASI_HR") ||
-          stat.includes("DISAHKAN")
-        )
+        // Atasan: tampil begitu sudah mengajukan (status apa pun setelah DRAFT)
+        document.getElementById("qrAtasan").classList.remove("opacity-0");
+
+        // Yang Bersangkutan (Staf): tampil begitu staf sudah bertindak (Setuju
+        // ATAU Keberatan) -- bukan lagi menunggu di MENUNGGU_KONFIRMASI_STAF.
+        if (stat !== "MENUNGGU_KONFIRMASI_STAF") {
+          document.getElementById("qrStaff").classList.remove("opacity-0");
+        }
+
+        if (["TERVERIFIKASI_ATASAN", "TERVERIFIKASI_HR", "DISAHKAN_DIREKSI"].includes(stat)) {
           document.getElementById("qrVerif1").classList.remove("opacity-0");
-        if (stat.includes("TERVERIFIKASI_HR") || stat.includes("DISAHKAN"))
+        }
+        if (["TERVERIFIKASI_HR", "DISAHKAN_DIREKSI"].includes(stat)) {
           document.getElementById("qrVerif2").classList.remove("opacity-0");
-        if (stat.includes("DISAHKAN"))
+        }
+        if (stat === "DISAHKAN_DIREKSI") {
           document.getElementById("qrDireksi").classList.remove("opacity-0");
+        }
       }
 
       // Peta aksi -> status resmi & pesan. HARUS sinkron dengan ACTION_DEFS di Code.gs.
@@ -2149,12 +2534,32 @@
         sahkan:      { successMsg: "Dokumen berhasil disahkan." },
         kembalikan3: { successMsg: "Dikembalikan ke Verifikator HR.", wajibAlasan: true },
         bukaKunci:   { successMsg: "Dokumen dibuka untuk revisi.", wajibAlasan: true, konfirmasiKhusus: true },
+        konfirmasi_staf:     { successMsg: "Terima kasih, konfirmasi Anda sudah tercatat." },
+        keberatan_staf:      { successMsg: "Keberatan Anda sudah diteruskan ke penengah untuk diputuskan.", wajibAlasan: true },
+        keputusan_hr_lanjut: { successMsg: "Keputusan tercatat: penilaian dilanjutkan." },
+        keputusan_hr_kembali:{ successMsg: "Dikembalikan ke atasan penilai untuk direvisi.", wajibAlasan: true },
       };
 
       // Satu fungsi terpadu untuk SEMUA aksi (simpan/ajukan/verifikasi/kembalikan/
       // sahkan/bukaKunci). Server (Code.gs) yang menentukan sah-tidaknya aksi ini
       // dilakukan oleh pengguna saat ini untuk staf terkait -- tombol di layar
       // cuma kenyamanan tampilan, bukan satu-satunya pengaman.
+      // (Poin #7, permintaan Doel 26 Jul 2026) Menentukan apakah aksi verifikasi/
+      // pengesahan yang SEDANG dilakukan ini memakai hak override HRGA & IT
+      // Manager (menggantikan peran yang seharusnya dipegang Direktur/Direktur
+      // Utama). HARUS sinkron dengan aturan overrideHr di Code.gs.
+      function _akuOverrideHrUntukAksi_(aksi) {
+        const myNik = String(currentUser.nik || "").trim();
+        const hrKaryawan = MOCK_KARYAWAN.find(
+          (k) => (k.jabatan || "").toLowerCase().trim() === "hrga & it manager"
+        );
+        if (!hrKaryawan || String(hrKaryawan.nik || "").trim() !== myNik) return false;
+        const pemilikAsli =
+          aksi === "verifikasi1" ? chainVerif1 : aksi === "verifikasi2" ? chainVerif2 : aksi === "sahkan" ? chainSahkan : null;
+        if (!pemilikAsli) return false;
+        return String(pemilikAsli.nik || "").trim() !== myNik;
+      }
+
       async function kirimAksi(aksi) {
         if (!currentStaf) {
           alert("Pilih staf yang dinilai terlebih dahulu.");
@@ -2183,8 +2588,13 @@
         const alasan = (document.getElementById("alasanLog").value || "")
           .trim()
           .replace(/[<>]/g, "");
-        if (meta.wajibAlasan && !alasan) {
-          alert("Wajib mengisi ALASAN di kolom catatan untuk aksi ini.");
+        const iniOverrideHr = _akuOverrideHrUntukAksi_(aksi);
+        if ((meta.wajibAlasan || iniOverrideHr) && !alasan) {
+          alert(
+            iniOverrideHr
+              ? "Anda menggunakan hak OVERRIDE HRGA & IT Manager untuk menggantikan peran ini -- wajib isi catatan/alasan di kolom di bawah."
+              : "Wajib mengisi ALASAN di kolom catatan untuk aksi ini."
+          );
           return;
         }
         if (meta.konfirmasiKhusus) {
@@ -2215,6 +2625,9 @@
           {
             simpan: "btnSimpan",
             ajukan: "btnAjukan",
+            keberatan_staf: "btnKeberatanStaf",
+            keputusan_hr_lanjut: "btnKeputusanLanjut",
+            keputusan_hr_kembali: "btnKeputusanKembali",
             verifikasi1: "btnVerifikasi1",
             kembalikan1: "btnKembalikan1",
             verifikasi2: "btnVerifikasi2",
@@ -2251,6 +2664,43 @@
         }
       }
 
+      // Checkbox konfirmasi persetujuan staf (bug #4 dilaporkan Doel): begitu
+      // dicentang, langsung kirim aksi 'konfirmasi_staf' (sama seperti dulu
+      // tombol "Setuju" bekerja) -- tidak perlu tombol kirim terpisah. Kalau
+      // gagal (mis. sesi berakhir / dokumen sudah diproses pihak lain),
+      // centang dikembalikan ke kosong supaya staf bisa coba lagi.
+      (function () {
+        const chk = document.getElementById("chkKonfirmasiStaf");
+        if (!chk) return;
+        chk.addEventListener("change", async (e) => {
+          if (!e.target.checked) return;
+          const namaStaf = (currentUser && currentUser.nama) || "Anda";
+          const yakin = confirm(
+            'Dengan mencentang ini, Anda menyatakan: "Ya, Saya ' + namaStaf +
+            ', menyetujui penilaian ini." Lanjutkan?'
+          );
+          if (!yakin) {
+            e.target.checked = false;
+            return;
+          }
+          e.target.disabled = true;
+          try {
+            await kirimAksi("konfirmasi_staf");
+          } finally {
+            // Kalau dokumen sudah pindah status, refreshActionButtons() (dipanggil
+            // dari muatHasilTersimpan di dalam kirimAksi) akan menyembunyikan &
+            // mereset (uncheck + enable) kotak ini sendiri lewat wrapKonfirmasi.
+            // Kalau aksi GAGAL dan wrapper-nya MASIH tampil, berarti status
+            // dokumen belum berubah -- kembalikan supaya staf bisa coba lagi.
+            const wrap = document.getElementById("checkboxKonfirmasiWrap");
+            if (wrap && !wrap.classList.contains("hidden")) {
+              chk.disabled = false;
+              chk.checked = false;
+            }
+          }
+        });
+      })();
+
       // Menampilkan tombol Ajukan/Verifikasi/Kembalikan/Sahkan HANYA kalau
       // (a) pengguna adalah pemegang peran yang tepat, DAN (b) dokumen sedang
       // di tahap yang sesuai untuk peran itu. Selaras dengan ACTION_DEFS di
@@ -2262,21 +2712,88 @@
         const verif1Nik = String((chainVerif1 && chainVerif1.nik) || "").trim();
         const verif2Nik = String((chainVerif2 && chainVerif2.nik) || "").trim();
         const sahkanNik = String((chainSahkan && chainSahkan.nik) || "").trim();
+        const stafNik = String((currentStaf && currentStaf.nik) || "").trim();
         const editableStage = status === "DRAFT" || status === "DIBUKA_REVISI";
+
+        // (CL7, bug #3) Batas maksimal "Ajukan Keberatan" -- dihitung dari
+        // riwayat audit RESMI (auditTrails, dimuat dari server lewat
+        // muatHasilTersimpan/renderAuditLog), BUKAN dari sesi browser saat ini,
+        // supaya tidak bisa diakali logout/login ulang atau refresh berkali-kali.
+        // HARUS sinkron dengan MAX_KEBERATAN_STAF di Code.gs.
+        const MAX_KEBERATAN_STAF_UI = 2;
+        const jumlahKeberatanTerpakai = (auditTrails || []).filter(
+          (a) => a && a.aksi === "keberatan_staf"
+        ).length;
+        const bolehKeberatanLagi = jumlahKeberatanTerpakai < MAX_KEBERATAN_STAF_UI;
+
+        // (Poin #7) HRGA & IT Manager bisa override peran Verif1/Verif2/Sahkan
+        // yang seharusnya dipegang Direktur/Direktur Utama.
+        const overrideVerif1 = _akuOverrideHrUntukAksi_("verifikasi1") && status === "PENILAIAN_SELESAI";
+        const overrideVerif2 = _akuOverrideHrUntukAksi_("verifikasi2") && status === "TERVERIFIKASI_ATASAN";
+        const overrideSahkan = _akuOverrideHrUntukAksi_("sahkan") && status === "TERVERIFIKASI_HR";
 
         const visMap = {
           btnAjukan: editableStage && myNik === atasanNik && myNik !== "",
-          btnVerifikasi1: status === "PENILAIAN_SELESAI" && myNik === verif1Nik,
+          btnKeberatanStaf:
+            status === "MENUNGGU_KONFIRMASI_STAF" && myNik === stafNik && myNik !== "" && bolehKeberatanLagi,
+          btnKeputusanLanjut: status === "ESKALASI_HR" && myNik === verif2Nik && myNik !== "",
+          btnKeputusanKembali: status === "ESKALASI_HR" && myNik === verif2Nik && myNik !== "",
+          btnVerifikasi1: (status === "PENILAIAN_SELESAI" && myNik === verif1Nik) || overrideVerif1,
           btnKembalikan1: status === "PENILAIAN_SELESAI" && myNik === verif1Nik,
-          btnVerifikasi2: status === "TERVERIFIKASI_ATASAN" && myNik === verif2Nik,
+          btnVerifikasi2: (status === "TERVERIFIKASI_ATASAN" && myNik === verif2Nik) || overrideVerif2,
           btnKembalikan2: status === "TERVERIFIKASI_ATASAN" && myNik === verif2Nik,
-          btnSahkan: status === "TERVERIFIKASI_HR" && myNik === sahkanNik,
+          btnSahkan: (status === "TERVERIFIKASI_HR" && myNik === sahkanNik) || overrideSahkan,
           btnKembalikan3: status === "TERVERIFIKASI_HR" && myNik === sahkanNik,
         };
         Object.keys(visMap).forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.toggle("hidden", !visMap[id]);
         });
+
+        // Ubah label tombol supaya jelas ini mode override (bukan aksi normal),
+        // dan ingatkan wajib isi catatan lewat placeholder textarea.
+        const btnV1 = document.getElementById("btnVerifikasi1");
+        const btnV2 = document.getElementById("btnVerifikasi2");
+        const btnSah = document.getElementById("btnSahkan");
+        const alasanEl = document.getElementById("alasanLog");
+        if (btnV1) btnV1.innerText = overrideVerif1 ? "✔️ Verifikasi (Override HR)" : "✔️ Verifikasi";
+        if (btnV2) btnV2.innerText = overrideVerif2 ? "✔️ Verif HR (Override)" : "✔️ Verif HR";
+        if (btnSah) btnSah.innerText = overrideSahkan ? "✅ Sahkan (Override HR)" : "✅ Sahkan";
+        if (alasanEl && (overrideVerif1 || overrideVerif2 || overrideSahkan)) {
+          alasanEl.placeholder = "WAJIB diisi -- Anda menggunakan hak override HRGA & IT Manager...";
+        } else if (alasanEl) {
+          alasanEl.placeholder = "Tulis alasan jika mengubah/menyimpan nilai...";
+        }
+
+        document
+          .getElementById("konfirmasiAlert")
+          .classList.toggle("hidden", !(status === "MENUNGGU_KONFIRMASI_STAF" && myNik === stafNik));
+        document
+          .getElementById("eskalasiAlert")
+          .classList.toggle("hidden", !(status === "ESKALASI_HR" && myNik === verif2Nik));
+
+        // (CL7, bug #3) Pesan penjelas kalau staf sudah memakai jatah keberatan
+        // -- supaya tidak bingung kenapa tombolnya tiba-tiba hilang.
+        const keberatanLimitEl = document.getElementById("keberatanLimitAlert");
+        if (keberatanLimitEl) {
+          keberatanLimitEl.classList.toggle(
+            "hidden",
+            !(status === "MENUNGGU_KONFIRMASI_STAF" && myNik === stafNik && !bolehKeberatanLagi)
+          );
+        }
+
+        // Kotak centang konfirmasi persetujuan (menggantikan tombol "Setuju").
+        const bisaKonfirmasi =
+          status === "MENUNGGU_KONFIRMASI_STAF" && myNik === stafNik && myNik !== "";
+        const wrapKonfirmasi = document.getElementById("checkboxKonfirmasiWrap");
+        if (wrapKonfirmasi) wrapKonfirmasi.classList.toggle("hidden", !bisaKonfirmasi);
+        const chkKonfirmasi = document.getElementById("chkKonfirmasiStaf");
+        if (chkKonfirmasi) {
+          chkKonfirmasi.checked = false;
+          chkKonfirmasi.disabled = false;
+        }
+        const namaSpan = document.getElementById("namaKonfirmasiStaf");
+        if (namaSpan) namaSpan.innerText = (currentUser && currentUser.nama) || "";
 
         const canEditNow = editableStage && myNik === atasanNik;
         const btnSimpanEl = document.getElementById("btnSimpan");
@@ -2318,6 +2835,10 @@
           [
             "btnSimpan",
             "btnAjukan",
+            "btnKonfirmasiStaf",
+            "btnKeberatanStaf",
+            "btnKeputusanLanjut",
+            "btnKeputusanKembali",
             "btnVerifikasi1",
             "btnKembalikan1",
             "btnVerifikasi2",
@@ -2497,7 +3018,7 @@
                     <td class="p-3 border text-center text-purple-600">${soft}</td>
                     <td class="p-3 border text-center font-black text-[#00A693]">${total}</td>
                     <td class="p-3 border text-center"><span class="${statusStyle} text-[10px] px-2 py-1 rounded-full font-bold uppercase">${status}</span>${
-                      accLevel === "SUPER_ADMIN" && kEmail !== myEmail
+                      (accLevel === "SUPER_ADMIN" || accLevel === "ARCHIVE_ADMIN") && kEmail !== myEmail
                         ? `<button onclick="resetPasswordAdmin('${k.email}')" class="ml-2 no-print text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded font-bold hover:bg-amber-200">Reset PW</button>`
                         : ""
                     }</td>
@@ -2829,26 +3350,84 @@
           .replace(/>/g, "&gt;");
       }
 
+      // (CL7, bug #6 dilaporkan Doel) Ambil daftar indikator (Hard/Soft) untuk
+      // 1 jabatan tertentu dari globalMasterIndikator -- LOGIKA & URUTANNYA
+      // HARUS identik dengan filter yang dipakai renderKPI() di layar (lihat
+      // fungsi "globalMasterIndikator.forEach" di atas) dan dengan ambil() di
+      // _susunDetailServer_ (Code.gs), supaya urutan item di sini SAMA PERSIS
+      // dengan urutan skor tersimpan di rec.detail.hard/soft (dicocokkan by
+      // index posisi, bukan nama -- asumsi ini sudah dipakai fitur lain juga,
+      // mis. terapkanSkor()).
+      function _ambilIndikatorUntukCetak_(jenisTarget, jabatan) {
+        const jab = String(jabatan || "").toLowerCase().trim();
+        return (globalMasterIndikator || []).filter((item) => {
+          const kat = (item.jenis || item.kategori || "").toLowerCase().trim();
+          if (kat !== jenisTarget) return false;
+          if (jenisTarget === "soft skill") return true;
+          const ij = (item.jabatan || "").toLowerCase().trim();
+          return ij === jab || ij === "semua jabatan" || ij === "semua departemen";
+        });
+      }
+
       // Bangun 1 halaman cetak (HTML string) untuk 1 dokumen hasil, dipakai
-      // khusus fitur unduh massal. Nama indikator diambil dari Detail_JSON
-      // yang sudah disusun server (tidak perlu Master_Indikator lagi di sini).
+      // khusus fitur unduh massal. (CL7, bug #6): DISERAGAMKAN dengan tampilan
+      // asli "Cetak PDF" di halaman utama -- kolom indikator lengkap (KPI /
+      // Indikator / Indicator Tools / Satuan / Target / Bobot / Skor / Catatan,
+      // sama seperti tabel di layar), header dokumen resmi dengan nomor
+      // dokumen, dan QR TANDA TANGAN ASLI (rec.verifyUrl, endpoint QR yang
+      // SAMA dengan yang dipakai on-screen di muatHasilTersimpan/renderKPI) --
+      // sebelumnya QR ini kosong sama sekali di hasil unduh massal.
       function bangunHtmlCetak(rec) {
         const chain = resolveChainClient(rec.emailStaf) || {};
-        const atasan = chain.atasan || { nama: rec.namaPenilai || "-", jabatan: "-" };
-        const verif1 = chain.verif1 || { nama: "-", jabatan: "-" };
-        const verif2 = chain.verif2 || { nama: "-", jabatan: "-" };
-        const sahkan = chain.sahkan || { nama: "-", jabatan: "-" };
+        const atasan = chain.atasan || { nama: rec.namaPenilai || "-", jabatan: "-", email: "" };
+        const verif1 = chain.verif1 || { nama: "-", jabatan: "-", email: "" };
+        const verif2 = chain.verif2 || { nama: "-", jabatan: "-", email: "" };
+        const sahkan = chain.sahkan || { nama: "-", jabatan: "-", email: "" };
+        const verif1Dilewati = !!chain.verif1Dilewati && !verif1.email;
+        const verif2Dilewati = !!chain.verif1Dilewati && !verif2.email;
         const d = rec.detail || { hard: [], soft: [] };
 
-        function baris(item, no) {
+        const qrBase = "https://api.qrserver.com/v1/create-qr-code/?size=75x75&data=";
+        const qrImg = rec.verifyUrl
+          ? `<img src="${qrBase}${encodeURIComponent(rec.verifyUrl)}" style="width:52px;height:52px;border:1px solid #d1d5db;padding:2px;margin:0 auto 4px auto;display:block;opacity:1;">`
+          : `<div style="width:52px;height:52px;margin:0 auto 4px auto;"></div>`;
+
+        const indHard = _ambilIndikatorUntukCetak_("hard skill", rec.jabatan);
+        const indSoft = _ambilIndikatorUntukCetak_("soft skill", rec.jabatan);
+
+        function barisHard(item, det, no) {
+          const bobot = det ? det.bobot : parseFloat(String(item.bobot).replace("%", "")) || 0;
+          const skor = det && det.skor ? det.skor : "-";
+          const catatan = det ? det.catatan : "";
           return `<tr>
-            <td class="p-2 border text-center">${no}</td>
-            <td class="p-2 border">${_escHtml(item.indikator || "-")}</td>
-            <td class="p-2 border text-center">${item.bobot}%</td>
-            <td class="p-2 border text-center font-bold">${item.skor}</td>
-            <td class="p-2 border">${_escHtml(item.catatan || "")}</td>
+            <td class="p-1 border text-center">${no}</td>
+            <td class="p-1 border">${_escHtml(item.kpi || "-")}</td>
+            <td class="p-1 border">${_escHtml(item.indikator || "-")}</td>
+            <td class="p-1 border">${_escHtml(item.indicator_tools || item.deskripsi || "-")}</td>
+            <td class="p-1 border text-center">${_escHtml(item.satuan || "-")}</td>
+            <td class="p-1 border text-center">${_escHtml(item.target || "100%")}</td>
+            <td class="p-1 border text-center">${bobot}%</td>
+            <td class="p-1 border text-center font-bold">${skor}</td>
+            <td class="p-1 border">${_escHtml(catatan || "")}</td>
           </tr>`;
         }
+        function barisSoft(item, det, no) {
+          const bobot = det ? det.bobot : parseFloat(String(item.bobot).replace("%", "")) || 0;
+          const skor = det && det.skor ? det.skor : "-";
+          const catatan = det ? det.catatan : "";
+          return `<tr>
+            <td class="p-1 border text-center">${no}</td>
+            <td class="p-1 border">${_escHtml(item.kpi || "-")}</td>
+            <td class="p-1 border">${_escHtml(item.indikator || "-")}</td>
+            <td class="p-1 border text-center">${_escHtml(item.target || "Standar")}</td>
+            <td class="p-1 border text-center">${bobot}%</td>
+            <td class="p-1 border text-center font-bold">${skor}</td>
+            <td class="p-1 border">${_escHtml(catatan || "")}</td>
+          </tr>`;
+        }
+
+        const hardRows = indHard.map((item, i) => barisHard(item, (d.hard || [])[i], i + 1)).join("");
+        const softRows = indSoft.map((item, i) => barisSoft(item, (d.soft || [])[i], i + 1)).join("");
 
         const auditHtml = (rec.audit || [])
           .map((a) => {
@@ -2866,37 +3445,50 @@
           })
           .join("");
 
+        const kolomVerif1Html = verif1Dilewati
+          ? ""
+          : `<td style="padding:8px;width:20%;">Diverifikasi Oleh<br>${qrImg}<b>${_escHtml(verif1.nama)}</b><br>${_escHtml(verif1.jabatan)}</td>`;
+        const kolomVerif2Html = verif2Dilewati
+          ? ""
+          : `<td style="padding:8px;width:20%;">Diverifikasi Oleh<br>${qrImg}<b>${_escHtml(verif2.nama)}</b><br>${_escHtml(verif2.jabatan)}</td>`;
+
         return `
-          <div style="width:1050px;padding:24px;font-family:Arial,Helvetica,sans-serif;color:#1f2937;background:#fff;">
-            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #00A693;padding-bottom:10px;margin-bottom:14px;">
-              <div style="font-size:18px;font-weight:900;color:#00A693;">GRANOSTIC CENTER</div>
-              <div style="font-size:13px;font-weight:bold;">FORM PENILAIAN KPI -- ${_escHtml(rec.periode)}</div>
+          <div style="width:1200px;padding:24px;font-family:Arial,Helvetica,sans-serif;color:#1f2937;background:#fff;">
+            <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:14px;">
+              <div style="text-align:right;font-size:9px;font-style:italic;color:#000;">No. DP. G.01/DP/HRGA&amp;IT/HR.01/03/01</div>
+              <div style="font-size:16px;font-weight:900;text-transform:uppercase;">PT. PERSADA MEDIKA UTAMA (GRANOSTIC CENTER)</div>
+              <div style="font-size:11px;font-weight:600;">Dokumen Resmi Penilaian Kinerja (KPI) Karyawan</div>
             </div>
             <table style="width:100%;font-size:12px;margin-bottom:14px;">
               <tr><td style="color:#6b7280;width:120px;padding:2px 0;">Nama Staf</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.namaStaf)}</td>
                   <td style="color:#6b7280;width:120px;padding:2px 0;">Departemen</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.departemen)}</td></tr>
               <tr><td style="color:#6b7280;padding:2px 0;">Jabatan</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.jabatan)}</td>
                   <td style="color:#6b7280;padding:2px 0;">Status</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.status)}</td></tr>
+              <tr><td style="color:#6b7280;padding:2px 0;">Periode</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.periode)}</td>
+                  <td style="color:#6b7280;padding:2px 0;">NIK</td><td style="font-weight:bold;padding:2px 0;">${_escHtml(rec.nikStaf)}</td></tr>
             </table>
 
-            <div style="font-size:12px;font-weight:bold;background:#f0fdfa;padding:6px 10px;margin-bottom:4px;">HARD SKILL (bobot 70%)</div>
-            <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:12px;">
+            <div style="font-size:12px;font-weight:bold;background:#f0fdfa;padding:6px 10px;margin-bottom:4px;">SECTION A: HARD SKILL / KOMPETENSI TEKNIS (BOBOT 70%)</div>
+            <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:12px;">
               <thead><tr style="background:#f3f4f6;">
-                <th class="p-2 border" style="width:30px;">No</th><th class="p-2 border">Indikator</th>
-                <th class="p-2 border" style="width:60px;">Bobot</th><th class="p-2 border" style="width:50px;">Skor</th>
-                <th class="p-2 border">Catatan Realisasi</th>
+                <th class="p-1 border" style="width:24px;">No</th><th class="p-1 border">KPI</th>
+                <th class="p-1 border">Indikator / Orientasi Penilaian</th><th class="p-1 border">Indicator Tools</th>
+                <th class="p-1 border" style="width:44px;">Satuan</th><th class="p-1 border" style="width:44px;">Target</th>
+                <th class="p-1 border" style="width:44px;">Bobot</th><th class="p-1 border" style="width:44px;">Skor</th>
+                <th class="p-1 border">Catatan Realisasi</th>
               </tr></thead>
-              <tbody>${(d.hard || []).map((it, i) => baris(it, i + 1)).join("")}</tbody>
+              <tbody>${hardRows || '<tr><td colspan="9" class="p-2 border text-center text-gray-400">Tidak ada Indikator Hard Skill.</td></tr>'}</tbody>
             </table>
 
-            <div style="font-size:12px;font-weight:bold;background:#faf5ff;padding:6px 10px;margin-bottom:4px;">SOFT SKILL (bobot 30%)</div>
-            <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px;">
+            <div style="font-size:12px;font-weight:bold;background:#faf5ff;padding:6px 10px;margin-bottom:4px;">SECTION B: SOFT SKILL / PERILAKU BUDAYA KERJA (BOBOT 30%)</div>
+            <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:14px;">
               <thead><tr style="background:#f3f4f6;">
-                <th class="p-2 border" style="width:30px;">No</th><th class="p-2 border">Indikator</th>
-                <th class="p-2 border" style="width:60px;">Bobot</th><th class="p-2 border" style="width:50px;">Skor</th>
-                <th class="p-2 border">Catatan Realisasi</th>
+                <th class="p-1 border" style="width:24px;">No</th><th class="p-1 border">KPI / Parameter</th>
+                <th class="p-1 border">Indikator / Orientasi Perilaku Kerja</th><th class="p-1 border" style="width:60px;">Target</th>
+                <th class="p-1 border" style="width:44px;">Bobot</th><th class="p-1 border" style="width:44px;">Skor</th>
+                <th class="p-1 border">Catatan Perilaku</th>
               </tr></thead>
-              <tbody>${(d.soft || []).map((it, i) => baris(it, i + 1)).join("")}</tbody>
+              <tbody>${softRows || '<tr><td colspan="7" class="p-2 border text-center text-gray-400">Tidak ada Indikator Soft Skill.</td></tr>'}</tbody>
             </table>
 
             <table style="width:60%;margin-bottom:16px;font-size:12px;">
@@ -2907,10 +3499,11 @@
 
             <table style="width:100%;text-align:center;font-size:11px;margin-bottom:16px;">
               <tr>
-                <td style="padding:8px;">Dinilai oleh<br><b>${_escHtml(atasan.nama)}</b><br>${_escHtml(atasan.jabatan)}</td>
-                <td style="padding:8px;">Verifikasi 1<br><b>${_escHtml(verif1.nama)}</b><br>${_escHtml(verif1.jabatan)}</td>
-                <td style="padding:8px;">Verifikasi HR<br><b>${_escHtml(verif2.nama)}</b><br>${_escHtml(verif2.jabatan)}</td>
-                <td style="padding:8px;">Disahkan oleh<br><b>${_escHtml(sahkan.nama)}</b><br>${_escHtml(sahkan.jabatan)}</td>
+                <td style="padding:8px;width:20%;">Yang Bersangkutan<br>${qrImg}<b>${_escHtml(rec.namaStaf)}</b><br>Karyawan</td>
+                <td style="padding:8px;width:20%;">Dinilai Oleh<br>${qrImg}<b>${_escHtml(atasan.nama)}</b><br>${_escHtml(atasan.jabatan)}</td>
+                ${kolomVerif1Html}
+                ${kolomVerif2Html}
+                <td style="padding:8px;width:20%;">Disahkan Oleh<br>${qrImg}<b>${_escHtml(sahkan.nama)}</b><br>${_escHtml(sahkan.jabatan)}</td>
               </tr>
             </table>
 
